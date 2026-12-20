@@ -461,6 +461,45 @@ footer{margin-top:110px;border-top:1px solid var(--line2);background:linear-grad
   .game-shell.shooter{gap:5px}
   .game-shell.shooter .game-stage{width:min(100%,calc((100dvh - 168px)*var(--gratio,1.7778)))}
 }
+
+/* ---------- VOID RACERS: phone full-screen + drag steering ---------- */
+/* On a phone the race fills the whole viewport: canvas edge to edge, tools
+   and HUD float over the road, NITRO floats bottom-right, and steering is
+   drag-anywhere (LEFT/RIGHT buttons hidden). Desktop layout is untouched. */
+.drag-hint{display:none}
+.game-back:fullscreen{background:#0d0720}
+.game-back:fullscreen .game-shell{height:100%}
+@media (max-width:760px),(orientation:landscape) and (max-height:540px){
+  .game-shell.racing{width:100%;height:100dvh;padding:0;gap:0;border-inline:0;touch-action:none}
+  .game-shell.racing .game-stage{position:absolute;inset:0;width:100%;height:100%;margin:0}
+  .game-shell.racing #gameCanvas{width:100%;height:100%;border:0;border-radius:0;box-shadow:none}
+  .game-shell.racing .game-panel{border-radius:0;touch-action:pan-y;
+    padding:calc(118px + env(safe-area-inset-top,0px)) 14px calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .game-shell.racing .game-top{position:absolute;top:0;left:0;right:0;z-index:6;flex-wrap:nowrap;
+    padding:calc(8px + env(safe-area-inset-top,0px)) 10px 0;pointer-events:none}
+  .game-shell.racing .game-top>div:first-child{display:none}
+  .game-shell.racing .game-tools{margin:0;width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:7px;pointer-events:auto}
+  .game-shell.racing .gtool{min-height:42px;padding:8px 4px;font-size:12.5px;white-space:nowrap;
+    background:rgba(13,7,32,.62);backdrop-filter:blur(8px)}
+  .game-shell.racing .game-hud{position:absolute;z-index:6;pointer-events:none;
+    top:calc(58px + env(safe-area-inset-top,0px));left:10px;right:10px;
+    display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"hud hud best" "label track track";
+    column-gap:10px;row-gap:5px;font-size:12.5px;padding:7px 12px;
+    background:rgba(10,6,20,.55);backdrop-filter:blur(8px)}
+  .game-shell.racing .touch-controls{position:absolute;z-index:6;padding:0;margin:0;width:auto;
+    right:14px;bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .game-shell.racing .pad-btns{display:block;width:auto}
+  .game-shell.racing #btnLeft,.game-shell.racing #btnRight{display:none}
+  .game-shell.racing #btnAction{width:88px;height:88px;font-size:14px;
+    background:radial-gradient(circle at 35% 30%,rgba(var(--accent-rgb),.8),rgba(24,44,10,.92) 72%)}
+  .game-shell.racing .drag-hint{display:block;position:absolute;z-index:6;pointer-events:none;
+    left:14px;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:rgba(10,6,20,.55);backdrop-filter:blur(8px);border:1px solid var(--line2);
+    border-radius:999px;padding:9px 14px;font-size:12.5px;font-weight:700;color:#efeaff}
+  .game-shell.racing.panel-open .touch-controls,
+  .game-shell.racing.panel-open .drag-hint,
+  .game-shell.racing.hint-done .drag-hint{display:none}
+}
 </style>
 </head>
 <body>
@@ -609,6 +648,7 @@ footer{margin-top:110px;border-top:1px solid var(--line2);background:linear-grad
       </div></div>
     </div>
     <p class="game-how" id="gameHow"></p>
+    <div class="drag-hint" id="dragHint" aria-hidden="true">◀ Drag anywhere to steer ▶</div>
     <div class="touch-controls">
       <div class="joy-wrap" id="joyWrap">
         <div class="joy" id="joy" aria-label="Move joystick"><div class="joy-knob" id="joyKnob"></div></div>
@@ -796,9 +836,15 @@ var G={open:false,game:null,def:null,mode:"ready",s:null,raf:0,last:0,
   dirQueued:0,aimJoy:{x:0,y:0,id:null},dashQueued:false,ultQueued:false,rotatePaused:false,mouse:{x:GW/2,y:GH/2,down:false,seen:false},muted:false,audio:null,swipeX:null};
 var FXS=(window.innerWidth<=760?0.3:1);
 function fitGameCanvas(){
-  var phone=window.innerWidth<=760&&window.innerHeight>window.innerWidth;
+  var iw=window.innerWidth,ih=window.innerHeight;
+  var phone=iw<=760&&ih>iw;
   if(G.game&&G.game.id===4){GW=960;GH=540}
-  else if(phone&&G.game&&G.game.id===2){GW=660;GH=840}
+  else if(G.game&&G.game.id===2&&(iw<=760||Math.min(iw,ih)<=540)){
+    /* Void Racers on a phone fills the whole screen: match the internal
+       resolution to the real viewport aspect so the road never distorts. */
+    if(ih>=iw){GW=660;GH=Math.round(clamp(660*ih/iw,840,1520))}
+    else{GH=540;GW=Math.round(clamp(540*iw/ih,960,1440))}
+  }
   else if(phone){GW=720;GH=900}
   else{GW=960;GH=540}
   gCanvas.width=GW;gCanvas.height=GH;
@@ -1007,7 +1053,8 @@ function vrMissionsHtml(list){
 function vrStartPanel(){
   showPanel("Void Racers <em>2099</em>",
     "Dodge traffic, skim past cars for near-miss combos, burn nitro and chase the rival. "+
-    "Steer ← → / A D / buttons / drag · Nitro: Shift / Space / NITRO button.",
+    "On phone: drag your finger anywhere on the screen to steer, hold NITRO to boost. "+
+    "Keyboard: ← → / A D steer · Shift / Space nitro.",
     "▶ Start race");
   var modes=[["endless","♾ Endless"],["time","⏱ Time Attack 60s"],["ghost","👻 Ghost Race"]];
   var html=vrStatsHtml()+
@@ -1673,14 +1720,14 @@ function mpDrawEnemy(c,e,t){
 var GAME_DEFS={
 
 2:{controls:"lanes",action:"🔥 NITRO",
-  how:"Steer ← → / A D / LEFT-RIGHT / drag · Nitro Shift / Space / NITRO · Near-miss traffic for combo!",
+  how:"Drag anywhere to steer · ← → / A D · Nitro Shift / Space / NITRO · Near-miss traffic for combo!",
   init:function(){
     var veh=VR_VEHICLES[VR.veh],geo=vrGeom();
     var missions=VR.missions.map(function(m){
       return{id:m.id,label:m.label,target:m.target,unit:m.unit,prog:0,done:false};
     });
     return{score:0,bonus:0,dist:0,orbs:0,coinsRun:0,near:0,combo:0,comboT:0,maxCombo:0,
-      lane:1,x:geo.lanes[1],y:GH-(GH>700?118:92),lean:0,speed:0,elapsed:0,scroll:0,phase:"count",countT:3.0,countBeep:4,
+      lane:1,x:geo.lanes[1],freeX:null,y:GH>1000?GH*.8:GH-(GH>700?118:92),lean:0,speed:0,elapsed:0,scroll:0,phase:"count",countT:3.0,countBeep:4,
       nitro:45,nitroMax:100+VR.up.nitro*20,nitroOn:false,nitroUses:0,
       shield:VR.up.shield>=1,magnetT:0,invuln:0,shake:0,zone:0,zoneT:0,
       traffic:[],pickups:[],parts:[],trail:[],spawnT:1.6,pickT:1.1,
@@ -1699,6 +1746,8 @@ var GAME_DEFS={
     s.shake=Math.max(0,s.shake-dt*26);
     if(s.phase==="count"){
       s.countT-=dt;s.scroll+=90*dt;
+      if(s.freeX!==null&&s.freeX!==undefined)
+        s.x+=(clamp(s.freeX,lanes[0],lanes[3])-s.x)*Math.min(1,dt*14);
       var n=Math.ceil(s.countT);
       if(n<s.countBeep&&n>=1){s.countBeep=n;beep(660,.12,"sine")}
       if(s.countT<=0){s.phase="run";s.speed=330;beep(1180,.22,"sine");
@@ -1716,9 +1765,17 @@ var GAME_DEFS={
       return;
     }
     s.elapsed+=dt;
-    if(G.dirQueued)s.lane=clamp(s.lane+G.dirQueued,0,3);
-    var targetX=lanes[s.lane],prevX=s.x;
-    s.x+=(targetX-s.x)*Math.min(1,dt*9*s.veh.hand);
+    if(G.dirQueued){
+      if(s.freeX!==null&&s.freeX!==undefined){
+        s.lane=clamp(Math.round((s.x-lanes[0])/geo.spacing),0,3);s.freeX=null;
+      }
+      s.lane=clamp(s.lane+G.dirQueued,0,3);
+    }
+    /* Drag steering: while a finger drags, freeX is the car's target and it
+       tracks the finger closely; on release it settles into the nearest lane. */
+    var dragging=s.freeX!==null&&s.freeX!==undefined;
+    var targetX=dragging?clamp(s.freeX,lanes[0],lanes[3]):lanes[s.lane],prevX=s.x;
+    s.x+=(targetX-s.x)*Math.min(1,dt*(dragging?17:9)*s.veh.hand);
     var vx=(s.x-prevX)/Math.max(dt,.001);
     s.lean+=((clamp(vx/1500,-.42,.42))-s.lean)*Math.min(1,dt*10);
     if(Math.abs(vx)>430&&Math.random()<.75)
@@ -1928,17 +1985,18 @@ var GAME_DEFS={
       c.beginPath();c.arc(s.x,s.y,66,0,7);c.stroke();c.restore();
     }
     drawParts(c,s);
-    /* nitro meter + status icons only (combo lives in the HUD as small ×N) */
-    var barW=Math.min(300,GW-36);
-    c.fillStyle="rgba(10,6,20,.62)";c.beginPath();c.roundRect(GW/2-barW/2,14,barW,30,15);c.fill();
-    c.fillStyle="rgba(255,255,255,.16)";c.beginPath();c.roundRect(GW/2-barW/2+54,23,barW-68,12,6);c.fill();
+    /* nitro meter + status icons only (combo lives in the HUD as small ×N).
+       On a tall phone screen the tools/HUD overlay the top, so drop it lower. */
+    var barW=Math.min(300,GW-36),barY=GH>1000?186:14;
+    c.fillStyle="rgba(10,6,20,.62)";c.beginPath();c.roundRect(GW/2-barW/2,barY,barW,30,15);c.fill();
+    c.fillStyle="rgba(255,255,255,.16)";c.beginPath();c.roundRect(GW/2-barW/2+54,barY+9,barW-68,12,6);c.fill();
     c.fillStyle=s.nitroOn?"#ff9d3d":"#c6f542";
-    c.beginPath();c.roundRect(GW/2-barW/2+54,23,(barW-68)*clamp(s.nitro/s.nitroMax,0,1),12,6);c.fill();
+    c.beginPath();c.roundRect(GW/2-barW/2+54,barY+9,(barW-68)*clamp(s.nitro/s.nitroMax,0,1),12,6);c.fill();
     c.fillStyle="#fff";c.font="900 14px Archivo,sans-serif";c.textAlign="left";
-    c.fillText("🔥",GW/2-barW/2+12,36);
+    c.fillText("🔥",GW/2-barW/2+12,barY+22);
     var status=(s.shield?"🛡 ":"")+(s.magnetT>0?"🧲 "+Math.ceil(s.magnetT)+"s":"");
     if(status){c.fillStyle="#fff";c.font="800 19px Archivo,sans-serif";
-      c.textAlign="right";c.fillText(status,GW-18,38);}
+      c.textAlign="right";c.fillText(status,GW-18,barY+24);}
     if(s.phase==="count"){
       var n=Math.ceil(s.countT);
       c.fillStyle="rgba(8,4,20,.35)";c.fillRect(0,0,GW,GH);
@@ -2421,8 +2479,10 @@ function showPanel(title,html,btn){
   $("#gpExtra").innerHTML="";
   setPanelAd(false,false);
   $("#gamePanel").hidden=false;
+  $(".game-shell").classList.add("panel-open");
 }
-function hidePanel(){$("#gamePanel").hidden=true;clearPanelAds()}
+function hidePanel(){$("#gamePanel").hidden=true;clearPanelAds();
+  $(".game-shell").classList.remove("panel-open")}
 function startRun(){
   if(G.game&&G.game.id===2&&G.s&&G.s.dist>10&&!G.s.finalized)vrFinalize(G.s);
   if(G.game&&G.game.id===4&&G.s&&G.s.kills>0&&!G.s.finalized)mpFinalize(G.s);
@@ -2509,6 +2569,7 @@ function openGame(g){
   updateGameHud();
   if(g.id===4){mpTryLandscape();updateRotateOverlay();}
   else $("#rotateOverlay").hidden=true;
+  if(g.id===2)vrTryFullscreen();
   G.last=performance.now();
   cancelAnimationFrame(G.raf);
   G.raf=requestAnimationFrame(gameLoop);
@@ -2524,6 +2585,8 @@ function closeGame(){
   $(".game-shell").classList.remove("racing");
   $(".game-shell").classList.remove("shooter");
   $(".game-shell").classList.remove("duel");
+  $(".game-shell").classList.remove("panel-open");
+  G.dragId=null;if(G.s)G.s.freeX=null;
   gameBack.classList.remove("magenta-ads");
   setPanelAd(false,false);clearAds();
   G.open=false;G.mode="ready";cancelAnimationFrame(G.raf);
@@ -2533,12 +2596,35 @@ function closeGame(){
   resetKnob();resetAimKnob();
   renderGames();
 }
+/* Void Racers on a phone: best-effort true fullscreen + portrait lock.
+   Must run inside a tap handler; browsers that refuse (e.g. iPhone Safari
+   has no element fullscreen) just keep the 100dvh full-viewport layout. */
+function vrTryFullscreen(){
+  try{
+    if(!G.game||G.game.id!==2)return;
+    if(window.innerWidth>760&&Math.min(window.innerWidth,window.innerHeight)>540)return;
+    var lock=function(){
+      try{
+        if(screen.orientation&&screen.orientation.lock){
+          var p=screen.orientation.lock("portrait");
+          if(p&&p.catch)p.catch(function(){});
+        }
+      }catch(e){}
+    };
+    if(gameBack.requestFullscreen&&!document.fullscreenElement){
+      var fp=gameBack.requestFullscreen();
+      if(fp&&fp.then)fp.then(lock).catch(function(){lock()});
+      else lock();
+    }else lock();
+  }catch(e){}
+}
 $("#gpBtn").addEventListener("click",function(){
   if(G.mode==="upgrade")return;
+  vrTryFullscreen();
   if(G.mode==="paused")pauseGame();else startRun();
 });
 $("#gamePause").addEventListener("click",pauseGame);
-$("#gameRestart").addEventListener("click",startRun);
+$("#gameRestart").addEventListener("click",function(){vrTryFullscreen();startRun()});
 $("#gameExit").addEventListener("click",closeGame);
 $("#gameMute").addEventListener("click",function(){
   G.muted=!G.muted;
@@ -2600,7 +2686,10 @@ function scaleGameState(oldW,oldH){
   function pt(o){if(o&&typeof o.x==="number"){o.x*=sx;o.y*=sy}}
   if(typeof s.px==="number"){s.px*=sx;s.py*=sy}
   if(typeof s.x==="number")s.x*=sx;
-  if(typeof s.y==="number")s.y*=sy;
+  if(typeof s.freeX==="number")s.freeX*=sx;
+  if(G.game&&G.game.id===2&&typeof s.y==="number")
+    s.y=GH>1000?GH*.8:GH-(GH>700?118:92);
+  else if(typeof s.y==="number")s.y*=sy;
   ["enemies","bullets","ebullets","pickups","barrels","parts","traffic"].forEach(function(k){
     if(s[k])s[k].forEach(pt);
   });
@@ -2624,6 +2713,14 @@ window.addEventListener("orientationchange",function(){
     fitGameCanvas();scaleGameState(ow,oh);
     updateRotateOverlay();updateGameHud();
   },160);
+});
+document.addEventListener("fullscreenchange",function(){
+  setTimeout(function(){
+    if(!G.open)return;
+    var ow=GW,oh=GH;
+    fitGameCanvas();scaleGameState(ow,oh);
+    updateRotateOverlay();updateGameHud();
+  },120);
 });
 
 /* keyboard */
@@ -2663,29 +2760,45 @@ function canvasPos(e){
   var r=gCanvas.getBoundingClientRect();
   return{x:(e.clientX-r.left)/r.width*GW,y:(e.clientY-r.top)/r.height*GH};
 }
+/* Drag-anywhere steering (Void Racers): relative drag, so the car follows
+   the finger's movement without jumping under it — a fast swipe crosses
+   lanes fast. A second finger can hold NITRO at the same time. */
+G.dragId=null;G.dragLastX=0;G.dragMoved=0;
 gCanvas.addEventListener("pointerdown",function(e){
   e.preventDefault();
   try{gCanvas.setPointerCapture(e.pointerId)}catch(err){}
   var p=canvasPos(e);G.mouse.x=p.x;G.mouse.y=p.y;G.mouse.down=true;G.mouse.seen=true;
-  G.swipeX=e.clientX;
+  if(G.open&&G.def&&G.def.controls==="lanes"&&G.mode==="playing"&&G.s&&G.dragId===null){
+    G.dragId=e.pointerId;G.dragLastX=e.clientX;G.dragMoved=0;
+    if(G.s.freeX===null||G.s.freeX===undefined)G.s.freeX=G.s.x;
+  }
   if(G.def&&G.def.controls==="tap"&&G.mode==="playing")G.canvasTap=p;
 });
 gCanvas.addEventListener("pointermove",function(e){
   if(G.mouse.down)e.preventDefault();
   var p=canvasPos(e);G.mouse.x=p.x;G.mouse.y=p.y;G.mouse.seen=true;
-  if(G.open&&G.def&&G.def.controls==="lanes"&&G.mouse.down&&G.swipeX!==null&&G.mode==="playing"){
-    var dx=e.clientX-G.swipeX;
-    if(Math.abs(dx)>30){G.dirQueued=dx>0?1:-1;G.swipeX=e.clientX;G.dragged=true}
+  if(G.open&&G.def&&G.def.controls==="lanes"&&G.dragId===e.pointerId&&G.mode==="playing"&&G.s){
+    var dx=e.clientX-G.dragLastX;G.dragLastX=e.clientX;
+    G.dragMoved+=Math.abs(dx);
+    if(G.dragMoved>28)$(".game-shell").classList.add("hint-done");
+    var r=gCanvas.getBoundingClientRect(),geo=vrGeom();
+    var cur=(G.s.freeX===null||G.s.freeX===undefined)?G.s.x:G.s.freeX;
+    G.s.freeX=clamp(cur+dx*(GW/Math.max(1,r.width))*1.3,geo.lanes[0],geo.lanes[3]);
   }
 });
-window.addEventListener("pointerup",function(e){
-  if(G.open&&G.def&&G.def.controls==="lanes"&&G.swipeX!==null&&G.mode==="playing"&&!G.dragged){
-    var dx=e.clientX-G.swipeX;
-    if(Math.abs(dx)>36)G.dirQueued=dx>0?1:-1;
+function endDrag(e){
+  if(G.dragId!==null&&e.pointerId===G.dragId){
+    G.dragId=null;
+    if(G.s&&G.s.freeX!==null&&G.s.freeX!==undefined){
+      var geo=vrGeom();
+      G.s.lane=clamp(Math.round((G.s.freeX-geo.lanes[0])/geo.spacing),0,3);
+      G.s.freeX=null;
+    }
   }
-  G.dragged=false;
-  G.swipeX=null;G.mouse.down=false;
-});
+  G.mouse.down=false;
+}
+window.addEventListener("pointerup",endDrag);
+window.addEventListener("pointercancel",endDrag);
 
 gameBack.addEventListener("contextmenu",function(e){e.preventDefault()});
 /* touch joystick + pad buttons */
