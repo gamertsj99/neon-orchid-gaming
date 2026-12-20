@@ -426,23 +426,20 @@ footer{margin-top:110px;border-top:1px solid var(--line2);background:linear-grad
   .game-shell.shooter .mp-btns .pad-btn{width:64px;height:64px}
 }
 
-/* ---------- MAGENTA PROTOCOL AD SLOTS (empty placeholders, no ad code yet) ---------- */
+/* ---------- MAGENTA PROTOCOL AD SLOTS (Adsterra, Magenta only) ---------- */
 /* Reserved space only: slots never overlay the canvas, HUD or touch controls,
-   so gameplay is never covered and the layout never shifts when code is added. */
-.ad-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-  border:1.5px dashed rgba(var(--accent-rgb),.55);border-radius:12px;color:var(--muted2);
-  background:repeating-linear-gradient(45deg,rgba(255,255,255,.025) 0 10px,transparent 10px 20px),rgba(13,7,32,.65);
-  font-family:Archivo,sans-serif;font-size:12px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;
-  text-align:center;pointer-events:none;user-select:none;-webkit-user-select:none;overflow:hidden}
-.ad-slot small{font-family:Sora,sans-serif;font-size:10.5px;font-weight:600;letter-spacing:.04em;
-  text-transform:none;color:var(--muted2)}
+   so gameplay is never covered and the layout never shifts if an ad is
+   blocked or fails to fill — the slot just stays empty. */
+.ad-slot{display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(255,255,255,.08);border-radius:12px;
+  background:rgba(13,7,32,.65);overflow:hidden}
+.ad-slot iframe{border:0;display:block;max-width:100%;background:#120a24;color-scheme:dark}
 /* Top banner strip: only while Magenta Protocol is open */
 .ad-top-wrap{display:none}
 .game-back.open.magenta-ads{display:flex;flex-direction:column}
 .game-back.magenta-ads .ad-top-wrap{display:flex;justify-content:center;flex:none;padding:8px 10px 0}
 .game-back.magenta-ads .game-shell{height:auto;flex:1 1 auto;min-height:0}
 #adTopSlot{width:min(728px,100%);height:90px}
-#adTopSlot .ad-phone-label{display:none}
 .game-back.magenta-ads .rotate-overlay{top:98px}
 /* Canvas shrinks by the strip height so controls stay on one screen */
 .game-shell.shooter .game-stage{width:min(100%,calc((100dvh - 432px)*var(--gratio,1.7778)))}
@@ -458,8 +455,6 @@ footer{margin-top:110px;border-top:1px solid var(--line2);background:linear-grad
 @media (max-width:760px),(orientation:landscape) and (max-height:540px){
   .game-back.magenta-ads .ad-top-wrap{padding-top:6px}
   #adTopSlot{width:min(320px,100%);height:50px}
-  #adTopSlot .ad-desktop-label{display:none}
-  #adTopSlot .ad-phone-label{display:block}
   .game-back.magenta-ads .rotate-overlay{top:56px}
 }
 @media (orientation:landscape) and (max-height:540px){
@@ -574,17 +569,11 @@ footer{margin-top:110px;border-top:1px solid var(--line2);background:linear-grad
 </div></footer>
 
 <div class="game-back" id="gameBack" role="dialog" aria-modal="true" aria-labelledby="gameTitle">
-  <!-- Magenta Protocol only: top banner strip, reserved above the game so play is never covered.
-       ADSTERRA CODE GOES HERE: paste the Banner 728x90 unit for desktop and the Banner 320x50
-       unit for phones inside #adTopSlot (show one per screen width), replacing the label spans.
-       Create both units for THIS website in Adsterra (category: Games) — do not reuse another
-       site's code. Do not use Popunder / Social Bar / Direct Link here. -->
-  <div class="ad-top-wrap" aria-hidden="true">
-    <div class="ad-slot" id="adTopSlot">
-      <span class="ad-desktop-label">AD · Banner 728×90</span>
-      <span class="ad-phone-label">AD · Banner 320×50</span>
-      <small>Reserved ad space</small>
-    </div>
+  <!-- Magenta Protocol only: Adsterra top banner strip (728x90 desktop / 320x50 phone,
+       one per viewport), reserved above the game so play is never covered. The unit
+       iframe is inserted by loadTopAd() only while Magenta Protocol is open. -->
+  <div class="ad-top-wrap">
+    <div class="ad-slot" id="adTopSlot"></div>
   </div>
   <div class="game-shell">
     <div class="game-top">
@@ -609,22 +598,13 @@ footer{margin-top:110px;border-top:1px solid var(--line2);background:linear-grad
         <button class="btn" id="gpBtn" style="font-size:17px;padding:14px 36px">▶ Start game</button>
         <div class="gp-best" id="gpBest"></div>
         <div class="gp-extra" id="gpExtra"></div>
-        <!-- Magenta Protocol only: shown on the start, pause and game-over screens,
-             below the buttons (never during active gameplay).
-             ADSTERRA CODE GOES HERE: paste the Banner 300x250 unit inside #adPanelSlot,
-             replacing the label spans. -->
-        <div class="ad-panel-wrap" id="adPanelWrap" aria-hidden="true">
-          <div class="ad-slot" id="adPanelSlot">
-            <span>AD · Banner 300×250</span>
-            <small>Reserved ad space</small>
-          </div>
-          <!-- Magenta Protocol game-over screen only.
-               ADSTERRA CODE GOES HERE: paste the Native Banner unit inside #adNativeSlot,
-               replacing the label spans. -->
-          <div class="ad-slot" id="adNativeSlot">
-            <span>AD · Native Banner</span>
-            <small>Reserved ad space</small>
-          </div>
+        <!-- Magenta Protocol only: Adsterra Banner 300x250 on the start, pause and
+             game-over screens, below the buttons (never during active gameplay);
+             Native Banner on the game-over screen only. Unit iframes are inserted
+             by setPanelAd() when those screens open. -->
+        <div class="ad-panel-wrap" id="adPanelWrap">
+          <div class="ad-slot" id="adPanelSlot"></div>
+          <div class="ad-slot" id="adNativeSlot"></div>
         </div>
       </div></div>
     </div>
@@ -1377,7 +1357,7 @@ function mpStartPanel(){
   if(cb)cb.addEventListener("click",function(){
     MP.challengeClaimed=true;MP.coins+=300;toast("+300 🪙 daily challenge reward");beep(1320,.15,"sine");mpStartPanel();
   });
-  setPanelAd(true,false);
+  setPanelAd(true,false,"start");
 }
 function mpArmoryPanel(fromOver){
   showPanel("🔫 <em>Armory</em>","Unlock operatives and permanent upgrades with coins from your runs.",
@@ -1448,7 +1428,7 @@ function mpSummaryPanel(){
   $("#mpArmoryBtn").addEventListener("click",function(){mpArmoryPanel(true)});
   $("#mpAchBtn").addEventListener("click",function(){mpAchPanel(true)});
   $("#mpMenuBtn").addEventListener("click",function(){mpFinalize(s);G.mode="ready";mpStartPanel()});
-  setPanelAd(true,true);
+  setPanelAd(true,true,"over");
 }
 var MP_RUN_UPGRADES=[
  {id:"dmg",icon:"💢",name:"Damage +20%",desc:"Every bullet hits harder",apply:function(s){s.dmgMult*=1.2}},
@@ -2353,12 +2333,84 @@ function updateGameHud(){
     $("#gameBest").textContent="Best "+(bestScores[G.game.id]||0);
   }
 }
-/* Magenta Protocol ad placeholders: panel slots show only where setPanelAd(true)
-   is called (Magenta start / pause / game over); every other panel hides them. */
-function setPanelAd(show,native){
+/* Magenta Protocol Adsterra ads (Magenta only; no other game or page section).
+   Every unit loads in its own isolated srcdoc iframe so the banner code's
+   global atOptions never collide between units and an ad script error can
+   never reach the game loop. Ads load only while the Magenta game view is
+   open, never on homepage load, and a blocked or unfilled ad just leaves its
+   reserved slot empty — the game never depends on them. Top strip: 320x50 on
+   phones, 728x90 on desktop, one per viewport. Panel 300x250: fresh iframe
+   each time the start / pause / game-over screen opens (re-renders of the
+   same screen keep the loaded unit, so toggling options never reloads it).
+   Native: game-over screen only. */
+var AD_UNITS={
+  top320:{key:"d396e8343c123103179d37687be6df3e",w:320,h:50},
+  top728:{key:"151cefbcd8670e5b0f35f69e6f2c6d0b",w:728,h:90},
+  panel:{key:"9d6d512488eb310991a6bbe162389489",w:300,h:250},
+  native:{key:"12cb430125aafe902e425869173fe472"}
+};
+var adState={top:null,panelScreen:null,native:false};
+function adFrame(unit,w,h){
+  var u=AD_UNITS[unit],code;
+  if(unit==="native"){
+    code='<script async fetchpriority="high" data-cfasync="false" src="https://bicea.org/21/'+u.key+'"><\/script>'+
+      '<div id="container-'+u.key+'"></div>';
+  }else{
+    code='<script>atOptions={\'key\':\''+u.key+'\',\'format\':\'iframe\',\'height\':'+u.h+
+      ',\'width\':'+u.w+',\'params\':{}};<\/script>'+
+      '<script data-cfasync="false" src="https://bicea.org/22/'+u.key+'"><\/script>';
+  }
+  var f=document.createElement("iframe");
+  f.srcdoc='<!doctype html><html><head><meta charset="utf-8">'+
+    '<meta name="color-scheme" content="dark"><style>'+
+    'html,body{margin:0;padding:0;background:#120a24;overflow:hidden;color:#fff;'+
+    'font-family:Arial,Helvetica,sans-serif}iframe{border:0;display:block}'+
+    '</style></head><body>'+code+'</body></html>';
+  f.width=w;f.height=h;f.style.background="#120a24";
+  f.title="Advertisement";f.setAttribute("scrolling","no");
+  f.setAttribute("referrerpolicy","unsafe-url");
+  return f;
+}
+function loadTopAd(){
+  var phone=window.matchMedia("(max-width:760px),(orientation:landscape) and (max-height:540px)").matches;
+  var unit=phone?"top320":"top728";
+  if(adState.top===unit)return;
+  adState.top=unit;
+  var slot=$("#adTopSlot");slot.innerHTML="";
+  slot.appendChild(adFrame(unit,phone?320:728,phone?50:90));
+}
+function clearPanelAds(){
+  $("#adPanelSlot").innerHTML="";$("#adNativeSlot").innerHTML="";
+  adState.panelScreen=null;adState.native=false;
+}
+function clearAds(){
+  $("#adTopSlot").innerHTML="";adState.top=null;clearPanelAds();
+}
+function setPanelAd(show,native,screen){
   $("#adPanelWrap").classList.toggle("show",!!show);
   $("#adNativeSlot").classList.toggle("show",!!(show&&native));
+  if(!show||!G.game||G.game.id!==4)return;
+  if(adState.panelScreen!==screen){
+    adState.panelScreen=screen;
+    var slot=$("#adPanelSlot");slot.innerHTML="";
+    slot.appendChild(adFrame("panel",300,250));
+  }
+  if(native&&!adState.native){
+    adState.native=true;
+    var nslot=$("#adNativeSlot");nslot.innerHTML="";
+    var nf=adFrame("native","100%",140);nf.style.width="100%";
+    nslot.appendChild(nf);
+  }else if(!native&&adState.native){
+    adState.native=false;$("#adNativeSlot").innerHTML="";
+  }
 }
+var adResizeTimer=null;
+window.addEventListener("resize",function(){
+  clearTimeout(adResizeTimer);
+  adResizeTimer=setTimeout(function(){
+    if(G.open&&G.game&&G.game.id===4)loadTopAd();
+  },200);
+});
 function showPanel(title,html,btn){
   $("#gpBtn").style.display="";
   $("#gpTitle").innerHTML=title;
@@ -2370,7 +2422,7 @@ function showPanel(title,html,btn){
   setPanelAd(false,false);
   $("#gamePanel").hidden=false;
 }
-function hidePanel(){$("#gamePanel").hidden=true}
+function hidePanel(){$("#gamePanel").hidden=true;clearPanelAds()}
 function startRun(){
   if(G.game&&G.game.id===2&&G.s&&G.s.dist>10&&!G.s.finalized)vrFinalize(G.s);
   if(G.game&&G.game.id===4&&G.s&&G.s.kills>0&&!G.s.finalized)mpFinalize(G.s);
@@ -2409,7 +2461,7 @@ function pauseGame(){
   if(G.mode==="upgrade")return;
   if(G.mode==="playing"){G.mode="paused";$("#gamePause").textContent="▶ Resume";vrEngineStop();
     showPanel("Paused","Take a breath, player. The orchid waits.","▶ Keep playing");
-    if(G.game.id===4)setPanelAd(true,false);}
+    if(G.game.id===4)setPanelAd(true,false,"pause");}
   else if(G.mode==="paused"){G.mode="playing";$("#gamePause").textContent="❚❚ Pause";hidePanel();
     if(G.game.id===2&&G.s.phase==="run")vrEngineStart();}
 }
@@ -2448,6 +2500,7 @@ function openGame(g){
   $(".game-shell").classList.toggle("duel",ctl==="duel");
   $("#gamePause").textContent="❚❚ Pause";
   gameBack.classList.toggle("magenta-ads",g.id===4);
+  if(g.id===4)loadTopAd();else clearAds();
   gameBack.classList.add("open");
   document.body.style.overflow="hidden";
   if(g.id===2)vrStartPanel();
@@ -2472,7 +2525,7 @@ function closeGame(){
   $(".game-shell").classList.remove("shooter");
   $(".game-shell").classList.remove("duel");
   gameBack.classList.remove("magenta-ads");
-  setPanelAd(false,false);
+  setPanelAd(false,false);clearAds();
   G.open=false;G.mode="ready";cancelAnimationFrame(G.raf);
   gameBack.classList.remove("open");
   document.body.style.overflow="";
